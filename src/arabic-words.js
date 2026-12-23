@@ -1,4 +1,7 @@
 // English to Arabic: website texts, then the sample menu. test/arabic.test.js finds texts that are missing here.
+const { CURRENCY } = require('./config');
+
+// A $ in these texts stands for the currency in src/config.js.
 const WORDS = {
   // Top and bottom of every page
   'Skip to content': 'انتقل إلى المحتوى', Search: 'بحث', 'Search the menu': 'ابحث في القائمة', 'Your account': 'حسابك', Admin: 'الإدارة', 'My account': 'حسابي', 'Log in': 'تسجيل الدخول', 'Log out': 'تسجيل الخروج', 'Sign up': 'إنشاء حساب', Cart: 'السلة',
@@ -71,7 +74,8 @@ const count = (n, one, two, few, many) => { const x = Number(n); const rest = x 
 const orders = (n) => count(n, 'طلب واحد', 'طلبان', 'طلبات', 'طلبًا');
 const dishes = (n) => count(n, 'طبق واحد', 'طبقان', 'أطباق', 'طبقًا');
 const minutes = (text) => text.replace(' to ', ' إلى ');
-const $ = '(-?\\$[\\d.]+)';
+const SIGN = CURRENCY.replace(/\W/g, '\\$&'); // the currency, ready for a pattern
+const $ = `(-?${SIGN}[\\d.]+)`; // an amount
 
 // The first pattern that fits is used. In a text, $1 is the first part, also translated when it is known.
 const PATTERNS = [
@@ -121,7 +125,7 @@ const PATTERNS = [
   [/^Order (\d+): (.+)$/, 'الطلب $1: $2'],
   [/^Your order (\d+) from (.+)$/, 'طلبك رقم $1 من $2'],
   [/^Thank you, (.+)\.$/, (m) => `شكرًا لك، ${m[1]}.`],
-  [/^(\d+) x (.+?)(?: \((.+)\))?: (\$[\d.]+)$/, (m, word) => `${m[1]} × ${word(m[2])}${m[3] ? ` (${m[3].split(', ').map(word).join('، ')})` : ''}: ${m[4]}`],
+  [new RegExp(`^(\\d+) x (.+?)(?: \\((.+)\\))?: ${$}$`), (m, word) => `${m[1]} × ${word(m[2])}${m[3] ? ` (${m[3].split(', ').map(word).join('، ')})` : ''}: ${m[4]}`],
   [/^with (.+)$/, 'مع $1'],
   [/^Discount ([A-Z0-9-]+): (.+)$/, 'الخصم $1: $2'],
   [/^(Delivery|Total): (.+)$/, '$1: $2'],
@@ -151,7 +155,7 @@ const PATTERNS = [
   [/^(\w+day) (opens|closes) at$/, (m, word) => `${word(m[1])}: ${m[2] === 'opens' ? 'وقت الفتح' : 'وقت الإغلاق'}`],
   [/^Size (\d+)$/, 'الحجم $1'],
   [/^Extra (\d+)$/, 'الإضافة $1'],
-  [new RegExp(`^(\\d+%|\\$[\\d.]+) off$`), 'خصم $1'],
+  [new RegExp(`^(\\d+%|${$.slice(1, -1)}) off$`), 'خصم $1'],
   [/^used (\d+)(?: of (\d+))? times$/, (m) => (m[2] ? `استُخدم ${m[1]} من ${m[2]}` : `عدد مرات الاستخدام: ${m[1]}`)],
   [/^(\d+) texts? (?:has|have) no Arabic yet\.$/, (m) => `${count(m[1], 'نص واحد', 'نصان', 'نصوص', 'نصًا')} بلا ترجمة عربية.`],
   [/^The email could not be sent\. (.+)$/, (m) => `تعذّر إرسال الرسالة. ${m[1]}`],

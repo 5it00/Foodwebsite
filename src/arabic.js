@@ -3,8 +3,9 @@
 // Text inside an element with translate="no", and what people typed into forms, is never changed.
 const { db } = require('./db');
 const { WORDS, PATTERNS } = require('./arabic-words');
+const { CURRENCY, CURRENCY_ARABIC } = require('./config');
 
-const known = new Map(Object.entries(WORDS).map(([en, ar]) => [en.toLowerCase(), ar]));
+const known = new Map(Object.entries(WORDS).map(([en, ar]) => [en.replace('$', () => CURRENCY.trim()).toLowerCase(), ar.replace('$', () => CURRENCY_ARABIC || CURRENCY.trim())]));
 let own = null;
 const ownWords = () => (own ??= new Map(db.prepare('SELECT en, ar FROM words').all().map((w) => [w.en.toLowerCase(), w.ar])));
 
@@ -16,8 +17,13 @@ function saveWord(en, ar) {
 }
 const exact = (text) => ownWords().get(text.toLowerCase()) ?? known.get(text.toLowerCase());
 
-// An invisible left-to-right mark keeps the $ before its number inside an Arabic sentence.
-const word = (text) => { const arabic = find(text); return arabic === text ? text : arabic.replace(/\u200e?(-?\$\d)/g, '\u200e$1'); };
+// Amounts: "EGP 12.50" becomes "12.50 ج.م". A $ stays before its number, with an invisible left-to-right mark.
+const AMOUNT = new RegExp(`\u200e?(-?)${CURRENCY.replace(/\W/g, '\\$&')}(\\d[\\d.]*\\d|\\d)`, 'g');
+const word = (text) => {
+  const arabic = find(text);
+  if (CURRENCY_ARABIC) return arabic.replace(AMOUNT, (_, minus, n) => `${minus && '\u200e-'}${n} ${CURRENCY_ARABIC}`);
+  return arabic === text ? text : arabic.replace(AMOUNT, (_, minus, n) => `\u200e${minus}${CURRENCY}${n}`);
+};
 // Returns the same text when there is no translation.
 function find(text) {
   const found = exact(text);

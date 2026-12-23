@@ -4,9 +4,15 @@ const ROOT = path.resolve(__dirname, '..');
 const DATA_DIR = process.env.DATA_DIR || path.join(ROOT, 'data');
 const PORT = process.env.PORT !== undefined ? Number(process.env.PORT) : 3100;
 
+// To add a currency, add a line here. Amounts always have two decimals.
+const MONEY = { EGP: ['EGP ', 'ج.م'], USD: ['$', ''] };
+const CODE = process.env.CURRENCY || 'EGP';
+if (!Object.hasOwn(MONEY, CODE)) throw new Error(`Unknown currency ${CODE}. Add it in src/config.js.`);
+
 module.exports = {
-  CURRENCY: '$',
-  CURRENCY_CODE: 'USD', // for online payments. Change it together with CURRENCY.
+  CURRENCY: MONEY[CODE][0],
+  CURRENCY_ARABIC: MONEY[CODE][1], // written after the amount. Empty keeps the English way.
+  CURRENCY_CODE: CODE, // for online payments
   PORT,
   // Only this computer can open the site unless HOST is changed.
   HOST: process.env.HOST || '127.0.0.1',

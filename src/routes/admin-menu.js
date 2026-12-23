@@ -40,14 +40,14 @@ function valuesOf(d) {
 
 function dishPage(ctx, d, v, errors = {}) {
   const rows = (kind, label) => `<div class="choice-rows">${Array.from({ length: menus.MAX[kind] }, (_, i) => `<div><input type="hidden" name="${kind}_id_${i}" value="${h(v[`${kind}_id_${i}`])}">
-    <label>${label} ${i + 1}<input name="${kind}_name_${i}" maxlength="40" value="${h(v[`${kind}_name_${i}`])}"></label><label>Price (${CURRENCY})<input name="${kind}_price_${i}" inputmode="decimal" value="${h(v[`${kind}_price_${i}`])}"></label></div>`).join('')}</div>${errors[kind] ? `<p class="error">${errors[kind]}</p>` : ''}`;
+    <label>${label} ${i + 1}<input name="${kind}_name_${i}" maxlength="40" value="${h(v[`${kind}_name_${i}`])}"></label><label>Price (${CURRENCY.trim()})<input name="${kind}_price_${i}" inputmode="decimal" value="${h(v[`${kind}_price_${i}`])}"></label></div>`).join('')}</div>${errors[kind] ? `<p class="error">${errors[kind]}</p>` : ''}`;
   const check = (name, label) => `<label class="choice"><input type="checkbox" name="${name}" value="1"${v[name] ? ' checked' : ''}><span>${label}</span></label>`;
   const list = d ? reviews.list(d.id, { hidden: true }) : [];
   return adminPage(ctx, d ? d.name : 'Add a dish', '/admin/menu', `<p class="crumb"><a href="/admin/menu">Menu</a></p><h1>${d ? h(d.name) : 'Add a dish'}</h1>${messages(ctx)}${notice(Object.keys(errors).length ? 'Check the marked fields.' : '', 'bad')}
     <form method="post" action="/admin/dish/save" enctype="multipart/form-data" class="form-card" novalidate>${csrfField(ctx)}${d ? `<input type="hidden" name="id" value="${d.id}">` : ''}
     <section class="card">${field({ label: 'Name', name: 'name', value: v.name, error: errors.name })}${area({ label: 'Description', name: 'description', value: v.description, error: errors.description })}
       <div class="field"><label for="section_id">Section</label><select id="section_id" name="section_id">${menus.sections().map((s) => `<option value="${s.id}"${Number(v.section_id) === s.id ? ' selected' : ''}>${h(s.name)}</option>`).join('')}</select></div>
-      ${field({ label: `Price (${CURRENCY})`, name: 'price', value: v.price, error: errors.price, required: false, hint: 'Leave it empty if the dish has sizes with their own prices.' })}
+      ${field({ label: `Price (${CURRENCY.trim()})`, name: 'price', value: v.price, error: errors.price, required: false, hint: 'Leave it empty if the dish has sizes with their own prices.' })}
       ${field({ label: 'Allergens', name: 'allergens', value: v.allergens, error: errors.allergens, required: false, hint: 'Like wheat, milk, egg, nuts, sesame. Customers rely on this, so check it carefully.' })}
       ${check('vegetarian', 'Vegetarian')}${check('spicy', 'Spicy')}${check('hidden', 'Hide from customers')}</section>
     <section class="card"><h2>Photo</h2>${d ? `<img class="dish-picture small" src="${photos.picture(d)}" alt="" width="400" height="300">` : ''}

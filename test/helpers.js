@@ -8,6 +8,7 @@ const assert = require('node:assert/strict');
 
 const DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'food-test-'));
 const ADMIN = { email: 'boss@example.com', password: 'test-admin-pass' };
+process.env.CURRENCY ??= 'USD'; // the tests count in $, except test/currency.test.js
 Object.assign(process.env, { DATA_DIR, PORT: '0', HOST: '127.0.0.1', ADMIN_EMAIL: ADMIN.email, ADMIN_PASSWORD: ADMIN.password });
 
 const { start } = require('../server');

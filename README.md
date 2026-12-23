@@ -18,7 +18,7 @@ Log in as admin (the login is in `data/admin-login.txt`; keep that file private)
 5. **Restaurant > Email**: connect your email service (see below).
 6. **Restaurant > Payments**: connect PayTabs if you want card and wallet payment (see below).
 
-Prices use $. To change it, change `CURRENCY` and `CURRENCY_CODE` together in `src/config.js`. PayTabs must accept that currency for your account.
+Prices are in Egyptian pounds (EGP). The currency is in `src/config.js`. PayTabs must accept it for your account. Changing the currency doesn't change the numbers in the menu.
 
 ## What works
 

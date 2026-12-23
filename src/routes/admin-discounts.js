@@ -12,10 +12,10 @@ function form(ctx, id, v, errors = {}) {
   const radio = (value, label) => `<label class="choice"><input type="radio" name="kind" value="${value}"${(v.kind || 'percent') === value ? ' checked' : ''}><span>${label}</span></label>`;
   return `<form method="post" action="/admin/discounts/save" class="form-card" novalidate>${csrfField(ctx)}${id ? `<input type="hidden" name="id" value="${id}">` : ''}<section class="card">
     ${field({ label: 'Code', name: 'code', value: v.code, error: errors.code, hint: 'Like WELCOME10. Customers can type it in small or capital letters.' })}
-    <fieldset class="plain"><legend>What it takes off the food</legend>${radio('percent', 'A percentage')}${radio('amount', `An amount in ${CURRENCY}`)}</fieldset>
+    <fieldset class="plain"><legend>What it takes off the food</legend>${radio('percent', 'A percentage')}${radio('amount', `An amount in ${CURRENCY.trim()}`)}</fieldset>
     ${field({ label: 'How much', name: 'value', value: v.value, error: errors.value, hint: 'Like 10. The delivery fee stays the same.' })}
     <div class="two">${field({ label: 'First day (optional)', name: 'starts', type: 'date', value: v.starts, error: errors.starts, required: false })}${field({ label: 'Last day (optional)', name: 'ends', type: 'date', value: v.ends, error: errors.ends, required: false })}</div>
-    ${field({ label: `Smallest food total (${CURRENCY}, optional)`, name: 'minimum', value: v.minimum, error: errors.minimum, required: false })}
+    ${field({ label: `Smallest food total (${CURRENCY.trim()}, optional)`, name: 'minimum', value: v.minimum, error: errors.minimum, required: false })}
     ${field({ label: 'How many orders can use it (optional)', name: 'max_uses', value: v.max_uses, error: errors.max_uses, required: false, hint: 'Leave it empty for no limit.' })}
     <label class="choice"><input type="checkbox" name="once_each" value="1"${v.once_each ? ' checked' : ''}><span>Each customer can use it once</span></label>
     <button class="button after" type="submit">Save code</button></section></form>`;

@@ -52,8 +52,8 @@ function settingsPage(ctx, v, errors = {}) {
       ${field({ label: 'Address (optional)', name: 'address', value: v.address, error: errors.address, required: false })}</section>
     <section class="card"><h2>Delivery</h2>${field({ label: 'Where you deliver (optional)', name: 'area', value: v.area, error: errors.area, required: false, hint: 'For example, a city. Customers see this text.' })}
       ${area({ label: 'Only these areas (optional)', name: 'areas', value: v.areas, error: errors.areas, rows: 5, hint: 'One area on each line. Customers then choose their area from this list, and nobody else can order. Leave it empty to accept every address.' })}
-      ${field({ label: `Delivery fee (${CURRENCY})`, name: 'fee', value: v.fee, error: errors.fee, hint: 'Enter 0 for free delivery.' })}
-      ${field({ label: `Smallest order (${CURRENCY})`, name: 'minimum', value: v.minimum, error: errors.minimum, hint: 'Without the delivery fee. Enter 0 for no limit.' })}
+      ${field({ label: `Delivery fee (${CURRENCY.trim()})`, name: 'fee', value: v.fee, error: errors.fee, hint: 'Enter 0 for free delivery.' })}
+      ${field({ label: `Smallest order (${CURRENCY.trim()})`, name: 'minimum', value: v.minimum, error: errors.minimum, hint: 'Without the delivery fee. Enter 0 for no limit.' })}
       ${field({ label: 'Usual time in minutes', name: 'minutes', value: v.minutes, error: errors.minutes, hint: 'Like 30 to 45.' })}</section>
     <section class="card"><h2>Opening hours</h2><p>Hours can run past midnight, like 18:00 to 02:00. For all day, use the same time twice.</p>
       ${errors.hours ? `<p class="error">${errors.hours}</p>` : ''}<div class="hours">${DAYS.map((d, i) => `<fieldset class="plain"><legend>${d}</legend><label><span class="hide">${d} opens at</span><input type="time" name="open_${i}" value="${h(v[`open_${i}`])}"></label><span>to</span><label><span class="hide">${d} closes at</span><input type="time" name="close_${i}" value="${h(v[`close_${i}`])}"></label>

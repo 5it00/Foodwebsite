@@ -6,7 +6,7 @@
 - Every POST form needs `csrfField(ctx)`. Escape all output with `h()`. Parameterized SQL only.
 - Everything under `/admin` is protected in `src/app.js`. The admin role is only given in `src/seed.js`. Admin pages use `adminPage()`.
 - The content policy blocks inline styles and scripts. Put styles in `public/style.css`.
-- Money is in cents; show it with `money()`. Change an order's status only through `move()` in `src/orders.js`: it checks who may do it and sends emails.
+- Money is in cents (piastres); show it with `money()`. The currency is EGP, set in `src/config.js`; tests use USD unless `CURRENCY` is set. Change an order's status only through `move()` in `src/orders.js`: it checks who may do it and sends emails.
 - Name, phone, delivery fee, smallest order, opening hours and the pause switch are in `src/restaurant.js` (one JSON setting), and the admin changes them. `openState()` decides whether orders are accepted; hours use this computer's clock.
 - A size has the full price and an extra is added to it. Orders copy names and prices, so menu changes never alter old orders.
 - Dishes come from `src/samples.js` and their photos from `src/sample-photos.js`, each added once; `NO_SAMPLES=1` skips them. Schema changes need a migration: `data/` holds real accounts.
