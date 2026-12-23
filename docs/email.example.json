@@ -1,0 +1,7 @@
+{
+  "host": "smtp.example.com",
+  "port": 587,
+  "user": "orders@example.com",
+  "password": "the password or app password from your email service",
+  "from": "orders@example.com"
+}
