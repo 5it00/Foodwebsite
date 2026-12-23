@@ -2,6 +2,8 @@
 const { db } = require('../db');
 const { get, post } = require('../app');
 const orders = require('../orders');
+const payments = require('../payments');
+const { CURRENCY } = require('../config');
 const { whole, like } = require('../validate');
 const { adminPage } = require('./admin');
 const { date, time, badge, itemsView, orderSums } = require('../orderview');
@@ -27,7 +29,7 @@ get('/admin/orders', (ctx) => {
   const card = (o) => `<li class="card ticket ${o.status === 'New' ? 'fresh' : ''}" data-order="${o.id}"><div class="heading"><h2><a href="/admin/order/${o.id}">Order ${o.number}</a></h2>${badge(o.status)}</div>
     <p class="meta">${time(o.created_at)}, ${Math.max(0, Math.floor((Date.now() - o.created_at) / 60000))} minutes ago</p>
     <ul class="kitchen">${o.items.map((i) => `<li><b>${i.qty} ×</b> ${h(i.name)}${i.size ? `<small>${h(i.size)}</small>` : ''}${i.extras ? `<small>With ${h(i.extras)}</small>` : ''}${i.note ? `<small class="note"><span>Note:</span> <span translate="no">${h(i.note)}</span></small>` : ''}</li>`).join('')}</ul>
-    <p><span translate="no">${h(o.name)}</span>, <a href="tel:${h(o.phone)}">${h(o.phone)}</a><br><span translate="no">${h(o.address)}</span><br><strong>${money(o.total)}</strong> in cash</p>${nextForm(ctx, o, true)}</li>`;
+    <p><span translate="no">${h(o.name)}</span>, <a href="tel:${h(o.phone)}">${h(o.phone)}</a><br><span translate="no">${h(o.address)}</span><br><strong>${money(o.total)}</strong> <span>${o.online ? 'already paid' : 'in cash'}</span></p>${nextForm(ctx, o, true)}</li>`;
   const row = (o) => `<li><a class="order-row" href="/admin/order/${o.id}"><strong>Order ${o.number}, ${h(o.name)}</strong><span>${badge(o.status)}</span><span class="meta">${date(o.created_at)}</span><strong>${money(o.total)}</strong></a></li>`;
   const board = show === 'active' && !q;
   ctx.html(adminPage(ctx, 'Orders', '/admin/orders', `<h1>Orders</h1>${notice(ctx.query.late ? 'That order had already changed. Check its status.' : '', 'bad')}
@@ -38,7 +40,16 @@ get('/admin/orders', (ctx) => {
     ${pages > 1 ? `<nav class="pages" aria-label="Pages">${page > 1 ? `<a href="${link(page - 1)}">Previous</a>` : ''}<span>Page ${page} of ${pages}</span>${page < pages ? `<a href="${link(page + 1)}">Next</a>` : ''}</nav>` : ''}`, { refresh: board ? 20 : 0 }));
 });
 
-const PROBLEMS = { late: 'This order had already changed. Check its status and try again.', reason: 'Write a reason. The customer will see it.' };
+const REFUND = { done: 'Sent back', sending: 'Being sent', failed: 'Not sent' };
+function refundCard(ctx, o) {
+  if (!o.online) return '';
+  const left = payments.left(o.id);
+  return `<section class="card" id="refunds"><h2>Refunds</h2>${o.refunds.length ? `<ul class="values">${o.refunds.map((r) => `<li class="address"><div><p><strong>${money(r.amount)}</strong> <span class="${r.status === 'failed' ? 'error' : 'meta'}">${REFUND[r.status]}</span></p><p class="meta"><span>${date(r.created_at)}</span> <span translate="no">${h(r.reason)}</span></p>${r.message && r.status === 'failed' ? `<p class="error" translate="no">${h(r.message)}</p>` : ''}</div>
+      ${r.status === 'failed' && r.amount <= left ? `<form method="post" action="/admin/refund/again">${csrfField(ctx)}<input type="hidden" name="id" value="${r.id}"><button class="button small light" type="submit" data-once>Try again</button></form>` : ''}</li>`).join('')}</ul>` : ''}
+    ${left > 0 ? `<form method="post" action="/admin/refund" class="reason-form after">${csrfField(ctx)}<input type="hidden" name="id" value="${o.id}"><label>${`Amount to send back (${CURRENCY})`}<input name="amount" inputmode="decimal" maxlength="10" required></label><label>Reason<input name="reason" maxlength="100" required></label><button class="button small danger" type="submit" data-once>Send money back</button></form><p class="hint">You can send back up to ${money(left)}. This can't be undone.</p>` : ''}</section>`;
+}
+
+const PROBLEMS = { refund: 'Enter a reason, and an amount that is not more than what is left.', late: 'This order had already changed. Check its status and try again.', reason: 'Write a reason. The customer will see it.' };
 get('/admin/order/:id', (ctx) => {
   const o = orders.load(ctx.id);
   if (!o) return ctx.html(messagePage(ctx, 'Order not found', 'Check the link.', '<a class="button" href="/admin/orders">Orders</a>'), 404);
@@ -47,9 +58,9 @@ get('/admin/order/:id', (ctx) => {
     ${notice(Object.hasOwn(PROBLEMS, ctx.query.error || '') ? PROBLEMS[ctx.query.error] : '', 'bad')}
     <section class="card">${itemsView(o.items)}${orderSums(o)}
       ${orders.MOVES[o.status].length ? `<div class="order-actions">${nextForm(ctx, o)}<form method="post" action="/admin/orders/move" class="reason-form">${csrfField(ctx)}<input type="hidden" name="id" value="${o.id}"><input type="hidden" name="status" value="Cancelled">
-        <label>Reason for cancelling<input name="reason" maxlength="300" required></label><button class="button small danger" type="submit">Cancel order</button></form></div>` : ''}</section>
+        <label>Reason for cancelling<input name="reason" maxlength="300" required></label><button class="button small danger" type="submit">Cancel order</button></form>${o.online ? '<p class="hint">If you cancel, the customer gets all the money back by itself.</p>' : ''}</div>` : ''}</section>${refundCard(ctx, o)}
     <section class="card"><h2>Deliver to</h2><dl class="details"><div><dt>Name</dt><dd><a href="/admin/customer/${o.user_id}">${h(o.name)}</a></dd></div><div><dt>Address</dt><dd translate="no">${h(o.address)}</dd></div><div><dt>Phone</dt><dd><a href="tel:${h(o.phone)}">${h(o.phone)}</a></dd></div>
-      <div><dt>Payment</dt><dd>Cash on delivery</dd></div>${o.cancel_reason ? `<div><dt>Reason</dt><dd>${h(o.cancel_reason)}</dd></div>` : ''}</dl></section>
+      <div><dt>Payment</dt><dd>${orders.PAYMENT[o.payment]}</dd></div>${o.cancel_reason ? `<div><dt>Reason</dt><dd>${h(o.cancel_reason)}</dd></div>` : ''}</dl></section>
     <section class="card"><h2>History</h2><ol class="steps">${o.events.map((e) => `<li><strong>${e.status}</strong> <span class="meta">${h(who(e))}, ${date(e.at)}</span></li>`).join('')}</ol></section>`));
 });
 

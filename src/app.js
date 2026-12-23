@@ -9,6 +9,7 @@ const cart = require('./cart');
 const { draw } = require('./drawings');
 const { translatePage } = require('./arabic');
 const photos = require('./photos');
+const paytabs = require('./paytabs');
 
 const DAY = 24 * 60 * 60 * 1000;
 const MAX_BODY = 64 * 1024;
@@ -17,8 +18,9 @@ const SECURE = BASE_URL.startsWith('https://') ? '; Secure' : '';
 
 const routes = new Map();
 const get = (url, fn) => routes.set(`GET ${url}`, fn);
+// { outside: true } is for the payment company: no login, no cookies and no form protection, so such a route must not trust what it gets.
 // { files: true } lets the form carry photos, for logged-in people only.
-const post = (url, fn, { files = false } = {}) => routes.set(`POST ${url}`, Object.assign(fn, { files }));
+const post = (url, fn, { files = false, outside = false } = {}) => routes.set(`POST ${url}`, Object.assign(fn, { files, outside }));
 
 // Reads a form that carries files: { form, files: [{ name, data }] }
 function readParts(body, boundary) {
@@ -51,6 +53,9 @@ function readForm(req, max) {
     req.on('end', () => {
       if (size > max) return reject(Object.assign(new Error('Form too large'), { status: 413 }));
       const body = Buffer.concat(chunks);
+      if (/^application\/json/i.test(req.headers['content-type'] || '')) {
+        try { return resolve({ form: {}, files: [], data: JSON.parse(body.toString('utf8')) }); } catch { return resolve({ form: {}, files: [], data: null }); }
+      }
       const boundary = /^multipart\/form-data;.*boundary="?([^";]{1,100})/i.exec(req.headers['content-type'] || '')?.[1];
       resolve(boundary ? readParts(body, boundary) : { form: Object.fromEntries(new URLSearchParams(body.toString('utf8'))), files: [] });
     });
@@ -106,11 +111,14 @@ function serveFile(pathname, res) {
   return true;
 }
 
+// The checkout form leads to the payment page, so the content policy must allow that address.
+const payPage = () => { const s = paytabs.settings(); return s?.url ? ` ${s.url}` : ''; };
+
 async function handle(req, res) {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'same-origin');
   res.setHeader('Content-Security-Policy',
-    "default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
+    `default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; form-action 'self'${payPage()}; base-uri 'none'; frame-ancestors 'none'`);
 
   const ctx = { req, res, user: null, lang: /(?:^|;\s*)lang=ar(?:;|$)/.test(req.headers.cookie || '') ? 'ar' : 'en' };
   ctx.html = (body, status = 200) => {
@@ -125,6 +133,15 @@ async function handle(req, res) {
     const url = new URL(req.url, 'http://site.invalid');
     const method = req.method === 'HEAD' ? 'GET' : req.method;
     if (method === 'GET' && serveFile(url.pathname, res)) return;
+
+    // "/dish/12" uses the route "/dish/:id".
+    const numbered = /^(.*\/)([1-9]\d{0,8})$/.exec(url.pathname);
+    if (numbered) ctx.id = Number(numbered[2]);
+    const route = routes.get(`${method} ${numbered ? `${numbered[1]}:id` : url.pathname}`);
+    if (route?.outside) {
+      Object.assign(ctx, await readForm(req, MAX_BODY));
+      return await route(ctx);
+    }
 
     const cookie = /(?:^|;\s*)sid=([\w-]{43})(?:;|$)/.exec(req.headers.cookie || '');
     if (cookie) {
@@ -148,11 +165,6 @@ async function handle(req, res) {
       if (!ctx.user) return ctx.redirect(`/login?next=${encodeURIComponent(method === 'GET' ? url.pathname + url.search : '/admin')}`);
       if (ctx.user.role !== 'admin') return ctx.html(messagePage(ctx, 'Staff only', 'Your account can\'t open this page.'), 403);
     }
-
-    // "/dish/12" uses the route "/dish/:id".
-    const numbered = /^(.*\/)([1-9]\d{0,8})$/.exec(url.pathname);
-    if (numbered) ctx.id = Number(numbered[2]);
-    const route = routes.get(`${method} ${numbered ? `${numbered[1]}:id` : url.pathname}`);
 
     if (method === 'POST') {
       Object.assign(ctx, await readForm(req, route?.files && ctx.user ? MAX_UPLOAD : MAX_BODY));

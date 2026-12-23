@@ -1,6 +1,7 @@
 // Home, menu, search, dish page and cart
 const { get, post } = require('../app');
 const cart = require('../cart');
+const { methods } = require('../payments');
 const reviews = require('../reviews');
 const { dish, menu } = require('../menu');
 const { picture } = require('../photos');
@@ -29,7 +30,7 @@ get('/', (ctx) => {
   const list = menu();
   const heroes = list.flatMap((s) => s.dishes.filter((d) => !d.sold_out).slice(0, 1)).slice(0, 3);
   ctx.html(layout(ctx, 'Home', `<section class="hero"><div><h1>${h(r.name)}</h1><p>${h(r.about)}</p><a class="button light" href="#menu">See the menu</a>
-      <p class="facts">${where(r) ? `<span>We deliver in ${h(where(r))}.</span> ` : ''}${r.minimum ? `<span>Smallest order ${money(r.minimum)}.</span> ` : ''}<span>Pay cash on delivery.</span></p></div>
+      <p class="facts">${where(r) ? `<span>We deliver in ${h(where(r))}.</span> ` : ''}${r.minimum ? `<span>Smallest order ${money(r.minimum)}.</span> ` : ''}<span>${methods().length ? 'Pay online or in cash on delivery.' : 'Pay cash on delivery.'}</span></p></div>
       <div class="hero-pictures">${heroes.map((d) => `<a href="/dish/${d.id}"><img src="${picture(d)}" alt="${h(d.name)}" width="400" height="300"></a>`).join('')}</div></section>
     <div id="menu">${list.length ? `<nav class="chips menu-nav" aria-label="Menu sections">${list.map((s) => `<a href="#section-${s.id}">${h(s.name)}</a>`).join('')}<a href="/menu?vegetarian=1">Vegetarian</a></nav>${menuView(ctx, list, '/')}` : '<p>The menu is coming soon.</p>'}</div>${cartBar(ctx)}`));
 });
@@ -102,7 +103,7 @@ function cartPage(ctx, { typed = '', error = '' } = {}) {
       <img src="${h(l.image)}" alt="" width="400" height="300"><div><h3><a href="/dish/${l.dish_id}">${h(l.name)}</a></h3>${choiceText(l)}</div>
       <div class="line-end">${l.available ? `<form method="post" action="/cart/change" data-auto>${csrfField(ctx)}<input type="hidden" name="id" value="${l.id}"><label>Quantity<select name="qty">${qtyOptions(l.qty)}</select></label><button class="button small light no-js" type="submit">Update</button></form>` : '<span>Not available</span>'}
       <form method="post" action="/cart/change">${csrfField(ctx)}<input type="hidden" name="id" value="${l.id}"><input type="hidden" name="qty" value="0"><button class="link remove" type="submit">Remove<span class="hide"> ${h(l.name)}</span></button></form><strong>${money(l.available ? l.price * l.qty : 0)}</strong></div></div>`).join('')}</section>
-    <aside class="card summary"><h2>Total</h2>${sumsView(subtotal, fee, total, 'To pay in cash', discount, code?.code)}${codeForm}
+    <aside class="card summary"><h2>Total</h2>${sumsView(subtotal, fee, total, methods().length ? 'To pay' : 'To pay in cash', discount, code?.code)}${codeForm}
       ${!state.open ? `<p class="notice bad">${h(state.text)}. Your cart will be kept.</p>` : missing ? `<p class="notice bad">The smallest order is ${money(minimum)}. Add ${money(missing)} more.</p>` : blocked ? '' : '<a class="button wide" href="/checkout">Go to checkout</a>'}
       <p class="after"><a href="/">Add more food</a></p></aside></div>`);
 }
@@ -129,5 +130,5 @@ get('/about', (ctx) => {
   const r = restaurant();
   const row = (label, text) => (text ? `<div><dt>${label}</dt><dd>${text}</dd></div>` : '');
   ctx.html(layout(ctx, 'Opening hours and delivery', `<h1>Opening hours and delivery</h1><div class="two"><section class="card"><h2>Opening hours</h2><dl class="details">${r.hours.map((t, i) => row(DAYS[i], !t ? 'Closed' : t[0] === t[1] ? 'All day' : `${t[0]} to ${t[1]}`)).join('')}</dl></section>
-    <section class="card"><h2>Delivery</h2><dl class="details">${row('Fee', r.fee ? money(r.fee) : 'Free')}${row('Time', `About ${h(r.minutes)} minutes`)}${row('Smallest order', r.minimum ? money(r.minimum) : '')}${row('Where', h(where(r)))}${row('Payment', 'Cash on delivery')}${row('Phone', r.phone && `<a href="tel:${h(r.phone)}">${h(r.phone)}</a>`)}${row('Address', h(r.address))}</dl></section></div>`));
+    <section class="card"><h2>Delivery</h2><dl class="details">${row('Fee', r.fee ? money(r.fee) : 'Free')}${row('Time', `About ${h(r.minutes)} minutes`)}${row('Smallest order', r.minimum ? money(r.minimum) : '')}${row('Where', h(where(r)))}${row('Payment', ['Cash on delivery', ...methods().map((m) => ({ card: 'Card', wallet: 'Mobile wallet' })[m])].map((w) => `<span>${w}</span>`).join('<br>'))}${row('Phone', r.phone && `<a href="tel:${h(r.phone)}">${h(r.phone)}</a>`)}${row('Address', h(r.address))}</dl></section></div>`));
 });

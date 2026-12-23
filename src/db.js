@@ -144,6 +144,30 @@ CREATE TABLE IF NOT EXISTS cart_codes (owner TEXT PRIMARY KEY, discount_id INTEG
 CREATE TABLE IF NOT EXISTS words (en TEXT PRIMARY KEY COLLATE NOCASE, ar TEXT NOT NULL);
 `);
 
+db.exec(`
+-- Online payments. order_data is the order as the customer saw it; the order itself is made when the money is paid.
+CREATE TABLE IF NOT EXISTS payments (
+  id INTEGER PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  checkout_key TEXT NOT NULL, cart_id TEXT NOT NULL UNIQUE,
+  method TEXT NOT NULL CHECK (method IN ('card', 'wallet')),
+  amount INTEGER NOT NULL CHECK (amount > 0),
+  status TEXT NOT NULL DEFAULT 'waiting' CHECK (status IN ('waiting', 'paid', 'failed', 'problem')),
+  page TEXT NOT NULL DEFAULT '', ref TEXT NOT NULL DEFAULT '', message TEXT NOT NULL DEFAULT '',
+  order_data TEXT NOT NULL, order_id INTEGER UNIQUE REFERENCES orders(id),
+  created_at INTEGER NOT NULL, checked_at INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS refunds (
+  id INTEGER PRIMARY KEY,
+  payment_id INTEGER NOT NULL REFERENCES payments(id), order_id INTEGER NOT NULL REFERENCES orders(id),
+  cart_id TEXT NOT NULL UNIQUE, amount INTEGER NOT NULL CHECK (amount > 0),
+  status TEXT NOT NULL DEFAULT 'sending' CHECK (status IN ('sending', 'done', 'failed')),
+  reason TEXT NOT NULL DEFAULT '', message TEXT NOT NULL DEFAULT '',
+  user_id INTEGER REFERENCES users(id), created_at INTEGER NOT NULL, sent_at INTEGER
+);
+CREATE INDEX IF NOT EXISTS refunds_by_order ON refunds (order_id);
+`);
+
 // Columns added after the first version. Existing orders keep working.
 const addColumn = (table, name, type) => {
   if (!db.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === name)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`);

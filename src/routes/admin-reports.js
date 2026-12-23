@@ -20,9 +20,9 @@ function range(query) {
 const IN = "o.status <> 'Cancelled' AND o.created_at >= ? AND o.created_at < ?";
 const GONE = 'Not on the menu any more';
 const REPORTS = {
-  day: { title: 'By day', columns: [['day', 'Day'], ['orders', 'Orders'], ['food', 'Food', 1], ['discount', 'Discounts', 1], ['delivery', 'Delivery', 1], ['total', 'Total', 1]],
-    rows: (t) => db.prepare(`SELECT strftime('%Y-%m-%d', o.created_at / 1000, 'unixepoch', 'localtime') AS day, COUNT(*) AS orders, SUM(f.food) AS food, SUM(o.discount) AS discount, SUM(o.delivery_fee) AS delivery, SUM(f.food - o.discount + o.delivery_fee) AS total
-      FROM orders o JOIN (SELECT order_id, SUM(price * qty) AS food FROM order_items GROUP BY order_id) f ON f.order_id = o.id WHERE ${IN} GROUP BY day ORDER BY day DESC`).all(...t) },
+  day: { title: 'By day', columns: [['day', 'Day'], ['orders', 'Orders'], ['food', 'Food', 1], ['discount', 'Discounts', 1], ['delivery', 'Delivery', 1], ['refunds', 'Refunds', 1], ['total', 'Total', 1]],
+    rows: (t) => db.prepare(`SELECT strftime('%Y-%m-%d', o.created_at / 1000, 'unixepoch', 'localtime') AS day, COUNT(*) AS orders, SUM(f.food) AS food, SUM(o.discount) AS discount, SUM(o.delivery_fee) AS delivery, SUM(COALESCE(b.back, 0)) AS refunds, SUM(f.food - o.discount + o.delivery_fee - COALESCE(b.back, 0)) AS total
+      FROM orders o LEFT JOIN (SELECT order_id, SUM(amount) AS back FROM refunds WHERE status = 'done' GROUP BY order_id) b ON b.order_id = o.id JOIN (SELECT order_id, SUM(price * qty) AS food FROM order_items GROUP BY order_id) f ON f.order_id = o.id WHERE ${IN} GROUP BY day ORDER BY day DESC`).all(...t) },
   section: { title: 'By menu section', columns: [['name', 'Section'], ['sold', 'Sold'], ['food', 'Food', 1]],
     rows: (t) => db.prepare(`SELECT COALESCE(s.name, '${GONE}') AS name, SUM(i.qty) AS sold, SUM(i.price * i.qty) AS food FROM order_items i JOIN orders o ON o.id = i.order_id LEFT JOIN dishes d ON d.id = i.dish_id LEFT JOIN sections s ON s.id = d.section_id
       WHERE ${IN} GROUP BY s.id ORDER BY food DESC, name`).all(...t) },
@@ -43,7 +43,7 @@ get('/admin/reports', (ctx) => {
   ctx.html(adminPage(ctx, 'Reports', '/admin/reports', `<h1>Sales reports</h1>${notice(r.bad ? 'Choose a first day that is not after the last day.' : '', 'bad')}
     <form method="get" action="/admin/reports" class="card reason-form">${field({ label: 'First day', name: 'from', type: 'date', value: r.from })}${field({ label: 'Last day', name: 'to', type: 'date', value: r.to })}<button class="button small" type="submit">Show</button></form>
     <ul class="tiles after"><li class="tile"><strong>${money(sum('total'))}</strong><span>Total sales</span></li><li class="tile"><strong>${sum('orders')}</strong><span>Orders</span></li><li class="tile"><strong>${money(sum('orders') ? Math.round(sum('total') / sum('orders')) : 0)}</strong><span>Average order</span></li></ul>
-    <p class="hint">Cancelled orders are not counted. Discounts are taken off the total, not off each dish.</p>
+    <p class="hint">Cancelled orders are not counted. Discounts and refunds are taken off the total, not off each dish.</p>
     <div class="after">${days.length ? Object.entries(REPORTS).map(table).join('') : '<p>No sales on these days.</p>'}</div>`));
 });
 

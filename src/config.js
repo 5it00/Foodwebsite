@@ -6,6 +6,7 @@ const PORT = process.env.PORT !== undefined ? Number(process.env.PORT) : 3100;
 
 module.exports = {
   CURRENCY: '$',
+  CURRENCY_CODE: 'USD', // for online payments. Change it together with CURRENCY.
   PORT,
   // Only this computer can open the site unless HOST is changed.
   HOST: process.env.HOST || '127.0.0.1',

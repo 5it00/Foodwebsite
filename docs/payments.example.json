@@ -1,0 +1,7 @@
+{
+  "region": "jordan",
+  "profileId": "the profile ID from your PayTabs dashboard",
+  "serverKey": "the server key from your PayTabs dashboard",
+  "card": ["creditcard"],
+  "wallet": ["applepay"]
+}

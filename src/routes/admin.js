@@ -16,7 +16,7 @@ const adminPage = (ctx, title, tab, body, { refresh = 0 } = {}) => layout(ctx, t
 
 get('/admin/orders/latest', (ctx) => ctx.json({ latest: latestOrder(), waiting: db.prepare("SELECT COUNT(*) n FROM orders WHERE status = 'New'").get().n }));
 
-const SETTINGS = [['/admin/restaurant', 'Details and hours'], ['/admin/policies', 'Policies'], ['/admin/arabic', 'Arabic'], ['/admin/email', 'Email']];
+const SETTINGS = [['/admin/restaurant', 'Details and hours'], ['/admin/policies', 'Policies'], ['/admin/arabic', 'Arabic'], ['/admin/email', 'Email'], ['/admin/payments', 'Payments']];
 const settingsNav = (now) => `<nav class="chips" aria-label="Settings">${SETTINGS.map(([url, label]) => `<a href="${url}"${url === now ? ' aria-current="page"' : ''}>${label}</a>`).join('')}</nav>`;
 
 get('/admin', (ctx) => {
@@ -24,9 +24,12 @@ get('/admin', (ctx) => {
   const n = (sql, ...args) => db.prepare(sql).get(...args).n;
   const start = new Date().setHours(0, 0, 0, 0);
   const today = n("SELECT COUNT(*) n FROM orders WHERE status <> 'Cancelled' AND created_at >= ?", start);
-  const sales = n("SELECT COALESCE(SUM(delivery_fee - discount + (SELECT SUM(price * qty) FROM order_items WHERE order_id = o.id)), 0) n FROM orders o WHERE status <> 'Cancelled' AND created_at >= ?", start);
+  const sales = n("SELECT COALESCE(SUM(delivery_fee - discount - (SELECT COALESCE(SUM(amount), 0) FROM refunds WHERE order_id = o.id AND status = 'done') + (SELECT SUM(price * qty) FROM order_items WHERE order_id = o.id)), 0) n FROM orders o WHERE status <> 'Cancelled' AND created_at >= ?", start);
   const fresh = n("SELECT COUNT(*) n FROM orders WHERE status = 'New'");
+  const stuck = db.prepare("SELECT DISTINCT r.order_id AS id FROM refunds r WHERE r.status = 'failed' ORDER BY r.id DESC LIMIT 5").all();
+  const odd = n("SELECT COUNT(*) n FROM payments WHERE status = 'problem'");
   ctx.html(adminPage(ctx, 'Overview', '/admin', `<h1>${h(r.name)}</h1>
+    ${stuck.map((o) => `<p class="notice bad"><span>Money was not sent back.</span> <a href="/admin/order/${o.id}#refunds">Order ${1000 + o.id}</a></p>`).join('')}${odd ? '<p class="notice bad"><a href="/admin/payments">A payment needs a check.</a></p>' : ''}
     <section class="card status-card"><p><strong>${h(openState().text)}</strong><br><span class="meta">${r.paused ? 'Customers can see the menu but can\'t order.' : 'Too busy? You can pause new orders.'}</span></p>
       <form method="post" action="/admin/pause">${csrfField(ctx)}<input type="hidden" name="paused" value="${r.paused ? '' : '1'}"><button class="button small${r.paused ? '' : ' danger'}" type="submit">${r.paused ? 'Take orders again' : 'Pause orders'}</button></form></section>
     <ul class="tiles after"><li><a href="/admin/orders"><strong>${fresh} new ${fresh === 1 ? 'order' : 'orders'}</strong><span>${n("SELECT COUNT(*) n FROM orders WHERE status IN ('Preparing', 'On the way')")} being prepared or delivered</span></a></li>

@@ -1,13 +1,14 @@
-// Addresses, checkout with cash on delivery, and my orders
+// Addresses, checkout, and my orders
 const { db, tx } = require('../db');
 const { get, post } = require('../app');
 const cart = require('../cart');
 const orders = require('../orders');
+const payments = require('../payments');
 const reviews = require('../reviews');
 const { newToken } = require('../security');
 const { cleanPhone, whole } = require('../validate');
 const { restaurant, openState, delivers, where } = require('../restaurant');
-const { date, time, badge, itemsView, sumsView, orderSums } = require('../orderview');
+const { date, time, badge, itemsView, sumsView, orderSums, refundsView } = require('../orderview');
 const { h, money, csrfField, field, notice, layout, messagePage } = require('../views');
 
 const mustLogIn = (ctx, next) => (ctx.user ? false : (ctx.redirect(`/login?next=${encodeURIComponent(next)}`), true));
@@ -90,6 +91,9 @@ function checkoutPage(ctx, { form = {}, errors = {}, error = '' } = {}) {
   const { lines, subtotal, fee, total, discount, code, codeProblem } = cart.read(ctx.owner);
   const r = restaurant();
   const saved = addressesOf(ctx.user.id);
+  const online = total > 0 ? payments.methods() : [];
+  const pay = online.includes(form.payment) ? form.payment : 'cash';
+  const way = (name, label, text) => `<label class="choice"><input type="radio" name="payment" value="${name}"${pay === name ? ' checked' : ''}><span>${label}<small>${text}</small></span></label>`;
   const chosen = form.address || String(saved.find((a) => delivers(a.area, r))?.id ?? 'new');
   return layout(ctx, 'Checkout', `<h1>Checkout</h1>${notice(error, 'bad')}${notice(codeProblem, 'bad')}
   <form method="post" action="/checkout" novalidate class="cart">${csrfField(ctx)}<input type="hidden" name="key" value="${h(form.key || newToken())}"><input type="hidden" name="total" value="${total}">
@@ -102,10 +106,10 @@ function checkoutPage(ctx, { form = {}, errors = {}, error = '' } = {}) {
         ${field({ label: 'Phone for the driver', name: 'phone', type: 'tel', value: form.phone ?? ctx.user.phone, error: errors.phone, autocomplete: 'tel' })}
       </section>
       <section class="card"><h2>How do you want to pay?</h2>
-        <label class="choice"><input type="radio" name="payment" value="cash" checked><span>Cash on delivery<small>Pay the driver when your food arrives.</small></span></label></section>
+        ${way('cash', 'Cash on delivery', 'Pay the driver when your food arrives.')}${online.includes('card') ? way('card', 'Card', 'You pay now, on the secure page of PayTabs. We never see your card number.') : ''}${online.includes('wallet') ? way('wallet', 'Mobile wallet', 'You pay now, on the secure page of PayTabs.') : ''}</section>
       <section class="card"><h2>Your food</h2>${itemsView(lines)}</section>
     </div>
-    <aside class="card summary"><h2>Total</h2>${sumsView(subtotal, fee, total, 'To pay in cash', discount, code?.code)}
+    <aside class="card summary"><h2>Total</h2>${sumsView(subtotal, fee, total, online.length ? 'To pay' : 'To pay in cash', discount, code?.code)}
       <button class="button wide" type="submit" data-once>Place order</button><p class="hint"><span>By ordering, you accept our</span> <a href="/policy/terms">terms</a> <span>and</span> <a href="/policy/cancellation">cancellation policy</a>.</p><p class="hint">Delivery takes about ${h(r.minutes)} minutes.</p></aside>
   </form>`);
 }
@@ -121,7 +125,7 @@ get('/checkout', (ctx) => {
   ctx.html(checkoutPage(ctx));
 });
 
-post('/checkout', (ctx) => {
+post('/checkout', async (ctx) => {
   if (mustLogIn(ctx, '/checkout')) return;
   const { form, user } = ctx;
   const key = /^[\w-]{43}$/.test(form.key || '') ? form.key : newToken();
@@ -130,6 +134,8 @@ post('/checkout', (ctx) => {
   if (existing) return ctx.redirect(`/order/${existing.id}`);
   if (cartNotReady(ctx)) return ctx.redirect('/cart');
 
+  const method = form.payment || 'cash';
+  if (method !== 'cash' && !(payments.methods().includes(method) && cart.read(ctx.owner).total > 0)) return ctx.html(checkoutPage(ctx, { form: { ...form, key }, error: 'Choose another way to pay.' }), 422);
   const phone = cleanPhone(form.phone);
   const errors = phone ? {} : { phone: 'Enter a phone number with 7 to 15 digits.' };
   let address = form.address === 'new' ? null : ownAddress(ctx, form.address);
@@ -141,24 +147,20 @@ post('/checkout', (ctx) => {
   if (Object.keys(errors).length) return ctx.html(checkoutPage(ctx, { form: { ...form, key }, errors, error: 'Check the marked fields.' }), 422);
   if (whole(form.total) !== cart.read(ctx.owner).total) return ctx.html(checkoutPage(ctx, { form: { ...form, key }, error: 'The total changed. Check it and place the order again.' }), 409);
 
-  const orderId = tx(() => {
-    const { lines, fee, discount, code } = cart.read(ctx.owner);
-    const now = Date.now();
-    const id = Number(db.prepare('INSERT INTO orders (user_id, checkout_key, name, phone, address, delivery_fee, created_at, discount, discount_code, discount_id, lang) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-      .run(user.id, key, user.name, phone, addressText(address), fee, now, discount, discount ? code.code : '', discount ? code.id : null, ctx.lang).lastInsertRowid);
-    db.prepare("INSERT INTO order_events (order_id, status, user_id, at) VALUES (?, 'New', ?, ?)").run(id, user.id, now);
-    for (const l of lines) {
-      db.prepare('INSERT INTO order_items (order_id, dish_id, name, size, extras, note, image, price, qty) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
-        .run(id, l.dish_id, l.name, l.size, l.extras, l.note, l.image, l.price, l.qty);
+  const { lines, fee, discount, code, total } = cart.read(ctx.owner);
+  const order = { name: user.name, phone, address: addressText(address), fee, discount, code: discount ? code.code : '', code_id: discount ? code.id : null, lang: ctx.lang,
+    lines: lines.map(({ id, dish_id, name, size, extras, note, image, price, qty }) => ({ id, dish_id, name, size, extras, note, image, price, qty })) };
+  const saveIt = () => { if (form.address === 'new' && form.save && !addressesOf(user.id).some((a) => addressText(a) === order.address)) saveAddress(user.id, address); };
+  if (method !== 'cash') {
+    saveIt();
+    // The order is placed when PayTabs says it is paid. Until then the cart stays as it is.
+    try { return ctx.redirect(await payments.begin({ user, key, method, amount: total, order })); } catch (e) {
+      console.error('A payment could not start:', e.message);
+      return ctx.html(checkoutPage(ctx, { form: { ...form, key: newToken() }, error: 'Online payment doesn\'t work right now. Try again, or pay in cash.' }), 502);
     }
-    db.prepare('DELETE FROM cart_items WHERE owner = ?').run(ctx.owner);
-    cart.dropCode(ctx.owner);
-    if (form.address === 'new' && form.save && !addressesOf(user.id).some((a) => addressText(a) === addressText(address))) saveAddress(user.id, address);
-    return id;
-  });
-  const placed = orders.load(orderId);
-  orders.sendConfirmation(placed);
-  orders.alertRestaurant(placed);
+  }
+  const orderId = tx(() => { saveIt(); return orders.place({ ...order, user_id: user.id, key }); });
+  orders.announce(orderId);
   ctx.redirect(`/order/${orderId}?placed=1`);
 });
 
@@ -194,10 +196,10 @@ get('/order/:id', (ctx) => {
     : `<p class="crumb"><a href="/account/orders">My orders</a></p><h1>Order ${order.number}</h1>`}
     ${notice(ctx.query.late ? 'We already started cooking, so this order can\'t be cancelled here. Please call us.' : '', 'bad')}${notice(ctx.query.reviewed ? 'Thank you! Your review is on the dish\'s page.' : '')}
     <section class="card">${track(order)}${active ? '<p class="hint">This page updates by itself.</p>' : ''}
-      ${order.status === 'New' ? `<form method="post" action="/order/cancel" class="after">${csrfField(ctx)}<input type="hidden" name="id" value="${order.id}"><button class="button small danger" type="submit">Cancel order</button></form>` : ''}</section>
-    <section class="card"><h2>Your food</h2>${itemsView(order.items, extra)}${orderSums(order)}</section>
+      ${order.status === 'New' ? `<form method="post" action="/order/cancel" class="after">${csrfField(ctx)}<input type="hidden" name="id" value="${order.id}"><button class="button small danger" type="submit">Cancel order</button>${order.online ? '<p class="hint">We send all your money back.</p>' : ''}</form>` : ''}</section>
+    <section class="card"><h2>Your food</h2>${itemsView(order.items, extra)}${orderSums(order)}${refundsView(order)}</section>
     <section class="card"><h2>Delivery</h2><dl class="details"><div><dt>Name</dt><dd translate="no">${h(order.name)}</dd></div><div><dt>Address</dt><dd translate="no">${h(order.address)}</dd></div><div><dt>Phone</dt><dd>${h(order.phone)}</dd></div>
-      <div><dt>Payment</dt><dd>Cash on delivery</dd></div><div><dt>Ordered</dt><dd>${date(order.created_at)}</dd></div>${r.phone ? `<div><dt>Questions?</dt><dd><a href="tel:${h(r.phone)}">${h(r.phone)}</a></dd></div>` : ''}</dl></section>`, { refresh: active ? 30 : 0 }));
+      <div><dt>Payment</dt><dd>${orders.PAYMENT[order.payment]}</dd></div><div><dt>Ordered</dt><dd>${date(order.created_at)}</dd></div>${r.phone ? `<div><dt>Questions?</dt><dd><a href="tel:${h(r.phone)}">${h(r.phone)}</a></dd></div>` : ''}</dl></section>`, { refresh: active ? 30 : 0 }));
 });
 
 post('/order/cancel', (ctx) => {

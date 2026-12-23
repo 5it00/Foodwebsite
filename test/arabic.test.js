@@ -58,7 +58,7 @@ test('every page can be read in Arabic', async () => {
 
 test('messages in the code all have Arabic', () => {
   const SRC = path.join(__dirname, '..', 'src');
-  const files = ['cart.js', 'discounts.js', 'reviews.js', 'restaurant.js', ...fs.readdirSync(path.join(SRC, 'routes')).map((f) => `routes/${f}`)];
+  const files = ['cart.js', 'discounts.js', 'reviews.js', 'restaurant.js', 'payments.js', 'paytabs.js', 'orderview.js', ...fs.readdirSync(path.join(SRC, 'routes')).map((f) => `routes/${f}`)];
   const missing = [];
   for (const file of files) {
     for (const [, raw] of fs.readFileSync(path.join(SRC, file), 'utf8').matchAll(/'((?:[^'\\\n]|\\.)*)'/g)) {

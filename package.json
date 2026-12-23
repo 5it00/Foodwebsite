@@ -9,6 +9,7 @@
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js",
+    "demo": "node test/demo.js",
     "test": "node --test test/*.test.js"
   }
 }

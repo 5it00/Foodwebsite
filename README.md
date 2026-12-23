@@ -1,6 +1,6 @@
 # Food orders website
 
-Customers order food from one restaurant and pay cash when it is delivered.
+Customers order food from one restaurant. They pay cash when it is delivered, or online by card or mobile wallet when you connect a PayTabs account.
 
 ## Start it
 
@@ -16,15 +16,18 @@ Log in as admin (the login is in `data/admin-login.txt`; keep that file private)
 3. **Restaurant > Arabic**: write the Arabic for your own dishes and texts.
 4. **Restaurant > Policies**: read the four policy texts and change them to match what you really do. They are drafts, not legal advice.
 5. **Restaurant > Email**: connect your email service (see below).
+6. **Restaurant > Payments**: connect PayTabs if you want card and wallet payment (see below).
 
-Prices use $; change `CURRENCY` in `src/config.js`.
+Prices use $. To change it, change `CURRENCY` and `CURRENCY_CODE` together in `src/config.js`. PayTabs must accept that currency for your account.
 
 ## What works
 
 - Customers: menu by section, search, vegetarian filter, sizes, extras, a note for the kitchen, cart, checkout, order tracking, addresses, reviews after delivery. They can cancel until cooking starts. Everything is in English and Arabic.
 - Restaurant: a page of active orders that updates by itself, order steps (New, Preparing, On the way, Delivered), cancel with a reason, sold-out switch, menu, sections, customers, opening hours, a switch to pause orders, discount codes, sales reports (also for Excel), and a sound and email for each new order.
 
-Not built: card and wallet payments, separate logins for drivers.
+- Online payment: card and mobile wallet on PayTabs' own page. Cancelling a paid order sends the money back, and staff can send back a part.
+
+Not built: separate logins for drivers.
 
 ## Send real emails
 
@@ -32,6 +35,19 @@ Until you do this, emails are only saved as text files in `data/outbox`.
 
 1. Copy `docs/email.example.json` to `data/email.json` and fill in the details from your email service. Keep that file private.
 2. In the admin pages, open **Restaurant > Email** and send yourself a test email.
+
+## Card and wallet payment
+
+Until you do this, customers can only pay in cash.
+
+1. Open an account with PayTabs. Ask them for a test account first, and ask them to turn on the wallets you want.
+2. Copy `docs/payments.example.json` to `data/payments.json` and fill in your region, profile ID and server key. Keep that file private.
+   - `region`: saudi, uae, egypt, oman, jordan, kuwait, iraq, morocco, qatar or global.
+   - `card` and `wallet`: the PayTabs names of the ways to pay, like `creditcard`, `mada`, `applepay` or `stcpay`. Use `[]` to turn one off.
+3. Put the website on a real https address and start it with `BASE_URL` set to that address.
+4. Make a small order yourself, pay it, and send the money back from the order's page.
+
+The code was tested only with a pretend PayTabs, so step 4 matters. To see how it looks without an account, run `npm run demo` and open http://localhost:3101. No real money moves there.
 
 ## Backups
 
@@ -54,6 +70,8 @@ The complete fashion shop, with its data, is in the folder `fashion-shop-backup-
 | `src/discounts.js`, `src/policies.js`, `src/backup.js` | Discount codes, policy texts, daily backup |
 | `src/arabic.js`, `src/arabic-words.js` | Arabic version and its dictionary |
 | `src/mailer.js`, `src/smtp.js` | Emails |
+| `src/payments.js`, `src/paytabs.js`, `src/routes/pay.js`, `src/routes/admin-payments.js` | Online payment and refunds |
+| `test/demo.js`, `test/pretend-paytabs.js` | The demo and its pretend payment company |
 | `public/admin.js` | New-order alerts |
 | `src/photos.js` | Photo checks and storage |
 | `src/app.js`, `src/db.js` | Pages, sessions, form protection, database tables |
