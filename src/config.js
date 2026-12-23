@@ -6,7 +6,7 @@ const PORT = process.env.PORT !== undefined ? Number(process.env.PORT) : 3100;
 
 // To add a currency, add a line here. Amounts always have two decimals.
 const MONEY = { EGP: ['EGP ', 'ج.م'], USD: ['$', ''] };
-const CODE = process.env.CURRENCY || 'EGP';
+const CODE = process.env.CURRENCY || 'USD';
 if (!Object.hasOwn(MONEY, CODE)) throw new Error(`Unknown currency ${CODE}. Add it in src/config.js.`);
 
 module.exports = {
